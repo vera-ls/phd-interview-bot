@@ -1,4 +1,5 @@
 let questions = [];
+let chatHistory = [];
 
 const chatBox = document.getElementById('chatBox');
 const startBtn = document.getElementById('startBtn');
@@ -6,6 +7,10 @@ const stopBtn = document.getElementById('stopBtn');
 const clearBtn = document.getElementById('clearBtn');
 const statusLabel = document.getElementById('status');
 const langSelect = document.getElementById('langSelect');
+const answerMode = document.getElementById('answerMode');
+const viewFilter = document.getElementById('viewFilter');
+const manualInput = document.getElementById('manualInput');
+const manualSubmit = document.getElementById('manualSubmit');
 
 const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
@@ -15,16 +20,15 @@ if (!SpeechRecognition) {
 }
 
 let recognition;
-let finalTranscript = '';
 
 fetch('questions_updated.json')
   .then((response) => response.json())
   .then((data) => {
     questions = data.filter((item) => item.question && item.answer);
-    appendMessage('系统', `题库已加载，共 ${questions.length} 组问答。`);
+    addMessage('system', `题库已加载，共 ${questions.length} 组问答。`);
   })
   .catch(() => {
-    appendMessage('系统', '题库加载失败，请检查 questions_updated.json 文件。');
+    addMessage('system', '题库加载失败，请检查 questions_updated.json 文件。');
   });
 
 if (SpeechRecognition) {
@@ -46,7 +50,7 @@ if (SpeechRecognition) {
   };
 
   recognition.onerror = (event) => {
-    appendMessage('系统', `识别错误：${event.error}`);
+    addMessage('system', `识别错误：${event.error}`);
   };
 
   recognition.onresult = (event) => {
@@ -56,11 +60,7 @@ if (SpeechRecognition) {
       const transcript = event.results[i][0].transcript.trim();
 
       if (event.results[i].isFinal) {
-        finalTranscript = transcript;
-        appendMessage('老师', finalTranscript);
-
-        const answer = findAnswer(finalTranscript);
-        appendMessage('系统回答', answer);
+        handleQuestion(transcript);
       } else {
         interimText += transcript;
       }
@@ -82,8 +82,33 @@ stopBtn.addEventListener('click', () => {
 });
 
 clearBtn.addEventListener('click', () => {
+  chatHistory = [];
   chatBox.innerHTML = '';
 });
+
+manualSubmit.addEventListener('click', () => {
+  const text = manualInput.value.trim();
+  if (!text) return;
+  handleQuestion(text);
+  manualInput.value = '';
+});
+
+manualInput.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    manualSubmit.click();
+  }
+});
+
+viewFilter.addEventListener('change', () => renderHistory());
+answerMode.addEventListener('change', () => renderHistory());
+
+function handleQuestion(questionText) {
+  addMessage('teacher', questionText);
+  const result = findAnswer(questionText);
+  const answerText = answerMode.value === 'short' ? getShortAnswer(result.answer) : result.answer;
+  addMessage('system', answerText, result.question);
+}
 
 function normalize(text) {
   return text
@@ -91,11 +116,16 @@ function normalize(text) {
     .replace(/[“”‘’'".,!?;:()\[\]{}\-_/\\|@#$%^&*+=~`<>，。！？；：（）【】《》、\s]/g, '');
 }
 
+function getShortAnswer(answer) {
+  const plain = answer.replace(/中文[:：].*/s, '').trim();
+  const split = plain.split(/(?<=[.!?。！？])/).filter(Boolean);
+  return split.slice(0, 2).join(' ').trim() || plain.slice(0, 180);
+}
+
 function findAnswer(userInput) {
   const inputNorm = normalize(userInput);
-
   if (!inputNorm) {
-    return '我没有听清楚，请老师再说一次。';
+    return { question: '', answer: '我没有听清楚，请老师再说一次。' };
   }
 
   let bestMatch = null;
@@ -124,17 +154,14 @@ function findAnswer(userInput) {
   });
 
   if (bestMatch && bestScore > 0.35) {
-    return bestMatch.answer;
+    return bestMatch;
   }
 
-  return `未在题库中找到高匹配问题，已记录原句：${userInput}`;
+  return { question: '', answer: `未在题库中找到高匹配问题，已记录原句：${userInput}` };
 }
 
 function longestCommonSubstring(a, b) {
-  const dp = Array(a.length + 1)
-    .fill(0)
-    .map(() => Array(b.length + 1).fill(0));
-
+  const dp = Array(a.length + 1).fill(0).map(() => Array(b.length + 1).fill(0));
   let maxLen = 0;
 
   for (let i = 1; i <= a.length; i += 1) {
@@ -145,31 +172,54 @@ function longestCommonSubstring(a, b) {
       }
     }
   }
-
   return maxLen;
 }
 
-function appendMessage(sender, text) {
-  const msgDiv = document.createElement('div');
-  msgDiv.className = `message ${sender.includes('老师') ? 'user' : 'bot'}`;
+function addMessage(role, text, matchedQuestion = '') {
+  chatHistory.push({ role, text, matchedQuestion, time: new Date().toLocaleTimeString() });
+  renderHistory();
+}
 
-  const senderLine = document.createElement('div');
-  senderLine.className = 'sender';
-  senderLine.textContent = sender;
+function highlightKeywords(text, question) {
+  if (!question) return escapeHtml(text);
+  let highlighted = escapeHtml(text);
+  const keywords = question.split(/[\s/]+/).map((w) => w.trim()).filter((w) => w.length >= 4).slice(0, 6);
+  keywords.forEach((word) => {
+    const safeWord = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    highlighted = highlighted.replace(new RegExp(safeWord, 'ig'), (m) => `<mark>${m}</mark>`);
+  });
+  return highlighted;
+}
 
-  const body = document.createElement('div');
-  body.className = 'body';
-  body.textContent = text;
+function renderHistory() {
+  chatBox.innerHTML = '';
+  const filter = viewFilter.value;
 
-  msgDiv.appendChild(senderLine);
-  msgDiv.appendChild(body);
-  chatBox.appendChild(msgDiv);
+  chatHistory.forEach((msg) => {
+    if (filter === 'teacher' && msg.role !== 'teacher') return;
+    if (filter === 'system' && msg.role !== 'system') return;
+
+    const msgDiv = document.createElement('div');
+    msgDiv.className = `message ${msg.role === 'teacher' ? 'user' : 'bot'}`;
+
+    const senderLine = document.createElement('div');
+    senderLine.className = 'sender';
+    senderLine.textContent = `${msg.role === 'teacher' ? '老师' : '系统回答'} ${msg.time}`;
+
+    const body = document.createElement('div');
+    body.className = 'body';
+    body.innerHTML = msg.role === 'system' ? highlightKeywords(msg.text, msg.matchedQuestion) : escapeHtml(msg.text);
+
+    msgDiv.appendChild(senderLine);
+    msgDiv.appendChild(body);
+    chatBox.appendChild(msgDiv);
+  });
+
   chatBox.scrollTop = chatBox.scrollHeight;
 }
 
 function renderInterim(text) {
   const existing = document.getElementById('interimLine');
-
   if (!text) {
     if (existing) existing.remove();
     return;
@@ -184,6 +234,8 @@ function renderInterim(text) {
     p.textContent = `（实时识别中）${text}`;
     chatBox.appendChild(p);
   }
+}
 
-  chatBox.scrollTop = chatBox.scrollHeight;
+function escapeHtml(str) {
+  return str.replace(/[&<>"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
 }
