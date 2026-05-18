@@ -1,12 +1,7 @@
-body {
-    font-family: Arial, sans-serif;
-    text-align: center;
-    margin-top: 30px;
-}
-
 .chat-box {
-    width: 500px;
-    height: 500px;
+    width: 80%;
+    max-width: 800px;
+    height: 70vh;
     border: 1px solid #ccc;
     margin: 20px auto;
     overflow-y: scroll;

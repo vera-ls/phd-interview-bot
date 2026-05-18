@@ -1,14 +1,9 @@
-# PhD Interview Bot - Full Version
+# PhD Interview Bot - Final Version
 
-这个版本包含完整功能：
+功能更新：
 
-- 持续语音识别
-- 所有对话记录显示
-- 自动匹配题库问题并回答
-- 中英文支持
-
-## 使用方法
-1. 上传到 GitHub 仓库
-2. 在 Settings → Pages 中启用 GitHub Pages
-3. 打开生成的 URL
-4. 点击 🎤 按钮开始语音问答，所有对话会显示在页面上
+- 一问一答蓝灰对话显示
+- 调用完整题库（中英文）
+- 中文语音识别
+- 聊天框大，可显示完整历史记录
+- 持续记录所有对话
