@@ -28,9 +28,10 @@ recognition.onresult = function(event) {
 };
 
 function findAnswer(userInput) {
-    const lowerInput = userInput.toLowerCase();
+    const normalize = s => s.toLowerCase().replace(/\W/g,'');
+    const inputNorm = normalize(userInput);
     for (let q of questions) {
-        if (lowerInput.includes(q.question.toLowerCase())) {
+        if (inputNorm.includes(normalize(q.question))) {
             return q.answer;
         }
     }
